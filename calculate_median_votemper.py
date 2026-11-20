@@ -7,15 +7,17 @@ import xarray as xr
 
 def compute_median_votemper(
     results_dir: Path = Path("/home/ubuntu/MEOPAR/Results"),
+    file_pattern: str = "SalishSea_1d_*_grid_T.nc",
     excluded_filename: str = "SalishSea_1d_20261111_20261111_grid_T.nc",
+    mesh_mask_path: Path = Path("/home/ubuntu/MEOPAR/grid/mesh_mask202108.nc"),
     output_path: Path = Path("/home/ubuntu/MEOPAR/Results/median_votemper.nc"),
 ) -> xr.Dataset:
     """Compute median votemper across all files in results_dir except excluded_filename."""
-    all_files = sorted(results_dir.glob("*.nc"))
+    all_files = sorted(results_dir.glob(file_pattern))
     files = [f for f in all_files if f.name != excluded_filename]
 
     if not files:
-        raise ValueError(f"No valid files found in {results_dir}")
+        raise ValueError(f"No valid files matching '{file_pattern}' found in {results_dir}")
 
     print(f"Loading votemper from {len(files)} files...")
     datasets = [xr.open_dataset(f)[["votemper"]] for f in files]
@@ -24,9 +26,12 @@ def compute_median_votemper(
     print("Computing median field along time_counter...")
     median_field = combined["votemper"].median(dim="time_counter", keep_attrs=True)
 
-    # Compute domain-wide scalar median across all valid ocean points
-    wet_mask = ~np.isnan(median_field.values) & (median_field.values > 0)
-    scalar_median = float(np.median(median_field.values[wet_mask]))
+    print(f"Loading tmask from {mesh_mask_path}...")
+    with xr.open_dataset(mesh_mask_path) as mesh:
+        tmask = mesh["tmask"][0].values == 1
+
+    # Compute domain-wide scalar median across all valid ocean cells defined by tmask[0] == 1
+    scalar_median = float(np.median(median_field.values[tmask]))
 
     ds_out = xr.Dataset(
         data_vars={
@@ -47,6 +52,7 @@ def compute_median_votemper(
             ),
             "source_file_count": len(files),
             "excluded_file": excluded_filename,
+            "mesh_mask_file": str(mesh_mask_path),
             "ocean_median_value_degC": scalar_median,
         },
     )
