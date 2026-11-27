@@ -6,6 +6,7 @@ from matplotlib import path
 import numpy as np
 from pyproj import Proj
 from scipy import interpolate
+import sys
 import xarray as xr
 
 """
@@ -48,9 +49,12 @@ def _save_results_nc(
     encoding = {name: {"zlib": True, "complevel": 4} for name in arrays}
     ds.to_netcdf(cache_nc, encoding=encoding)
     return cache_nc
+
+
 def prepare_cascadia(cascadiafile,glamt,gphit,glamf,gphif,glamfe,gphife):
     cache=cascadiafile+".results.npz"
     if os.path.exists(cache):
+        print ('Got Cascadia File')
         return cache
     # Work with Cascadia data
     x,y,z,p = getcascadia(cascadiafile)
@@ -78,7 +82,7 @@ def prepare_cascadia(cascadiafile,glamt,gphit,glamf,gphif,glamfe,gphife):
 
     # Construct new bathy using interpolation
     points = (X,Y)
-    xi = (Xt.flatten(), Yt.flatten())
+    xi = (Xt.values.flatten(), Yt.values.flatten())
     casnearest = np.reshape(interpolate.griddata(points, z, xi, method='nearest'), Xt.shape)
     caslinear = np.reshape(interpolate.griddata(points, z, xi, method='linear'), Xt.shape)
 
@@ -103,8 +107,9 @@ def prepare_cascadia(cascadiafile,glamt,gphit,glamf,gphif,glamfe,gphife):
 #points not in domain: 0
 
 def prepare_chs(chsfile,glamt,gphit,glamf,gphif,glamfe,gphife):
-    cache_nc = chsfile + ".results.nc"
+    cache_nc = "../../../grid/chsfile.results.nc"
     if os.path.exists(cache_nc):
+        print ('got the CHS file')
         return cache_nc
     cache_npz = chsfile + ".results.npz"
     if os.path.exists(cache_npz):
@@ -152,9 +157,18 @@ def prepare_chs(chsfile,glamt,gphit,glamf,gphif,glamfe,gphife):
                     
              
 def prepare_chs2(chs2path,glamt,gphit,glamf,gphif,glamfe,gphife):
-    cache=chs2path+"results.npz"
-    if os.path.exists(cache):
-        return cache
+    cache_nc = chs2path + "results.nc"
+    if os.path.exists(cache_nc):
+        return cache_nc
+    cache_npz = chs2path + "results.npz"
+    if os.path.exists(cache_npz):
+        with np.load(cache_npz) as data:
+            return _save_results_nc(
+                cache_nc,
+                dict(data),
+                chs2path,
+                "CHS2 bathymetry re-gridded onto the SalishSeaCast grid.",
+            )
     # Work with CHS2 data
     chs2files=['Area-A_MB-10m_CGVD28.txt','Area-A_SB_CGVD28.txt','Area-B_MB-10m_CGVD28.txt']
     chs2files+=['Area-B_SB_CGVD28.txt','Fraser_NAD83_CGVD28_all.txt','S-of-G_Data_10M_CGVD28.txt']
@@ -172,16 +186,27 @@ def prepare_chs2(chs2path,glamt,gphit,glamf,gphif,glamfe,gphife):
 
     # Construct new bathy using interpolation
     points = (x,y)
-    xi = (Xt.flatten(), Yt.flatten())
+    xi = (Xt.values.flatten(), Yt.values.flatten())
     chs2nearest = np.reshape(interpolate.griddata(points, z, xi, method='nearest'), Xt.shape)
     chs2linear = np.reshape(interpolate.griddata(points, z, xi, method='linear'), Xt.shape)
 
     # Get the bin indices, apply bin methods
     boxi, boxj = getboxij(Xfe,Yfe,x,y,cache=chs2path+"boxij.npz",searchmore=True)
     chs2min,chs2max,chs2mean,chs2median,chs2count = binstobathy(boxi,boxj,x,y,z,NX,NY)
-    np.savez(cache, chs2min=chs2min, chs2max=chs2max, chs2mean=chs2mean, chs2median=chs2median,
-             chs2count=chs2count, chs2nearest=chs2nearest, chs2linear=chs2linear)
-    return cache
+    return _save_results_nc(
+        cache_nc,
+        {
+            "chs2min": chs2min,
+            "chs2max": chs2max,
+            "chs2mean": chs2mean,
+            "chs2median": chs2median,
+            "chs2count": chs2count,
+            "chs2nearest": chs2nearest,
+            "chs2linear": chs2linear,
+        },
+        chs2path,
+        "CHS2 bathymetry re-gridded onto the SalishSeaCast grid.",
+    )
 #26676210 points in 1197.0264418125153 s
 #hit0 report: 25376536/26676210=95.12796607913943%
 #hit1 report: 981883/26676210=3.6807440037396617%

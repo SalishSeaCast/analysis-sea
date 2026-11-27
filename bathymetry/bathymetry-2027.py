@@ -41,3 +41,13 @@ with xr.open_dataset(cache) as ds:
     chsnearest = ds['chsnearest'].values
     chslinear = ds['chslinear'].values
 
+chs2path='../../../grid/'
+cache=bprep.prepare_chs2(chs2path,glamt,gphit,glamf,gphif,glamfe,gphife)
+with xr.open_dataset(cache) as ds:
+    chs2min = ds['chs2min'].values
+    chs2max = ds['chs2max'].values
+    chs2mean = ds['chs2mean'].values
+    chs2median = ds['chs2median'].values
+    chs2count = ds['chs2count'].values
+    chs2nearest = ds['chs2nearest'].values
+    chs2linear = ds['chs2linear'].values
