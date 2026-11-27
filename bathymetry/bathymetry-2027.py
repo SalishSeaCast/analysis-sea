@@ -1,3 +1,4 @@
+import numpy as np
 import scipy.io as sio
 import xarray as xr
 
@@ -19,4 +20,24 @@ ncstr = mfile['ncst']
 
 cascadiafile = '../../../grid/cascadia.bil'
 cache = bprep.prepare_cascadia(cascadiafile, glamt, gphit, glamf, gphif, glamfe, gphife)
-locals().update(np.load(cache))
+with np.load(cache) as data:
+    casmin = data['casmin']
+    casmax = data['casmax']
+    casmean = data['casmean']
+    casmedian = data['casmedian']
+    cascount = data['cascount']
+    casnearest = data['casnearest']
+    caslinear = data['caslinear']
+    casnearestjp = data['casnearestjp']
+
+chsfile = '../../../grid/Salish Sea 25m Grid.txt'
+cache = bprep.prepare_chs(chsfile,glamt,gphit,glamf,gphif,glamfe,gphife)
+with xr.open_dataset(cache) as ds:
+    chsmin = ds['chsmin'].values
+    chsmax = ds['chsmax'].values
+    chsmean = ds['chsmean'].values
+    chsmedian = ds['chsmedian'].values
+    chscount = ds['chscount'].values
+    chsnearest = ds['chsnearest'].values
+    chslinear = ds['chslinear'].values
+

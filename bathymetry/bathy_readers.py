@@ -24,7 +24,7 @@ def getchs(filename):
         a = np.loadtxt(filename, delimiter=',')
         x, y, z = np.float32(a[:,0]), np.float32(a[:,1]), a[:,2]
         np.savez(cache, x=x, y=y, z=z)
-    p = Proj("+proj=utm +zone=10U")    # UTM to lon, lat using zone 10U
+    p = Proj("+proj=utm +zone=10 +north")    # UTM to lon, lat using zone 10U
     return x,y,z,p
 
 

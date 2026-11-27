@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import os
 from bathy_helpers import *
 from bathy_readers import *
@@ -5,10 +6,48 @@ from matplotlib import path
 import numpy as np
 from pyproj import Proj
 from scipy import interpolate
+import xarray as xr
 
 """
 Routines to re-grid the bathy datasets on the SalishSea grid
 """
+
+
+def _save_results_nc(
+    cache_nc: str,
+    arrays: dict[str, np.ndarray],
+    source: str,
+    description: str,
+) -> str:
+    """Save gridded bathymetry arrays to a compressed CF-compliant NetCDF file."""
+    data_vars = {}
+    for name, arr in arrays.items():
+        if name.endswith("count"):
+            attrs = {
+                "long_name": f"Number of source points per grid cell ({name})",
+                "units": "1",
+            }
+        else:
+            attrs = {
+                "standard_name": "sea_floor_depth_below_sea_surface",
+                "long_name": f"Gridded bathymetry depth ({name})",
+                "units": "m",
+            }
+        data_vars[name] = (("y", "x"), arr, attrs)
+
+    ds = xr.Dataset(
+        data_vars=data_vars,
+        attrs={
+            "title": "Gridded bathymetry intermediate results",
+            "source": source,
+            "description": description,
+            "history": f"{datetime.now(timezone.utc).isoformat()} Created by bathy_prepare.py",
+            "Conventions": "CF-1.8",
+        },
+    )
+    encoding = {name: {"zlib": True, "complevel": 4} for name in arrays}
+    ds.to_netcdf(cache_nc, encoding=encoding)
+    return cache_nc
 def prepare_cascadia(cascadiafile,glamt,gphit,glamf,gphif,glamfe,gphife):
     cache=cascadiafile+".results.npz"
     if os.path.exists(cache):
@@ -63,10 +102,19 @@ def prepare_cascadia(cascadiafile,glamt,gphit,glamf,gphif,glamfe,gphife):
 #no hit report: 4318/1239279=0.3484284007071854%
 #points not in domain: 0
 
-def prepare_chs(chsfile,glamt,glamf,gphif,gphit,glamfe,gphife):
-    cache=chsfile+".results.npz"
-    if os.path.exists(cache):
-        return cache
+def prepare_chs(chsfile,glamt,gphit,glamf,gphif,glamfe,gphife):
+    cache_nc = chsfile + ".results.nc"
+    if os.path.exists(cache_nc):
+        return cache_nc
+    cache_npz = chsfile + ".results.npz"
+    if os.path.exists(cache_npz):
+        with np.load(cache_npz) as data:
+            return _save_results_nc(
+                cache_nc,
+                dict(data),
+                chsfile,
+                "CHS 25m bathymetry re-gridded onto the SalishSeaCast grid.",
+            )
     # Work with CHS data
     x,y,z,p=getchs(chsfile)
 
@@ -75,6 +123,13 @@ def prepare_chs(chsfile,glamt,glamf,gphif,gphit,glamfe,gphife):
     Xt, Yt = p(glamt, gphit)
     Xf, Yf = p(glamf, gphif)
     Xfe, Yfe = p(glamfe, gphife)
+
+    # Filter points to the SalishSea domain before interpolation
+    idx = (x >= np.min(Xfe)) & (x <= np.max(Xfe)) & (y >= np.min(Yfe)) & (y <= np.max(Yfe))
+    x, y, z = x[idx], y[idx], z[idx]
+    poly0 = path.Path(makebox(Xfe, Yfe, 0, NX, 0, NY), closed=True)
+    idx = poly0.contains_points(np.column_stack((x, y)))
+    x, y, z = x[idx], y[idx], z[idx]
 
     # Construct new bathy using interpolation
     points = (x,y)
@@ -85,9 +140,20 @@ def prepare_chs(chsfile,glamt,glamf,gphif,gphit,glamfe,gphife):
     # Get the bin indices, apply bin methods
     boxi, boxj = getboxij(Xfe,Yfe,x,y,cache=chsfile+".boxij.npz",searchmore=True)
     chsmin,chsmax,chsmean,chsmedian,chscount = binstobathy(boxi,boxj,x,y,z,NX,NY)
-    np.savez(cache, chsmin=chsmin, chsmax=chsmax, chsmean=chsmean, chsmedian=chsmedian,
-                    chscount=chscount, chsnearest=chsnearest, chslinear=chslinear)
-    return cache
+    return _save_results_nc(
+        cache_nc,
+        {
+            "chsmin": chsmin,
+            "chsmax": chsmax,
+            "chsmean": chsmean,
+            "chsmedian": chsmedian,
+            "chscount": chscount,
+            "chsnearest": chsnearest,
+            "chslinear": chslinear,
+        },
+        chsfile,
+        "CHS 25m bathymetry re-gridded onto the SalishSeaCast grid.",
+    )
 #13108913 points in 908.1155421733856 s
 #hit0 report: 12013979/13108913=91.64740814131576%
 #hit1 report: 969689/13108913=7.3971732057417725%
