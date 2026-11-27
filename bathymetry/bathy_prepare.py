@@ -85,7 +85,7 @@ def prepare_cascadia(cascadiafile,glamt,gphit,glamf,gphif,glamfe,gphife):
     Xo,Yo = X-125,Y-125
     points = (Xo,Yo)
     casnearestjp = np.reshape(interpolate.griddata(points, z, xi, method='nearest'), Xt.shape)
-    
+
     # Get the bin indices, apply bin methods
     boxi, boxj = getboxij(Xfe,Yfe,X,Y,cache=cascadiafile+".boxij.npz",searchmore=False)
     casmin,casmax,casmean,casmedian,cascount = binstobathy(boxi,boxj,X,Y,z,NX,NY)
@@ -124,19 +124,6 @@ def prepare_chs(chsfile,glamt,gphit,glamf,gphif,glamfe,gphife):
     Xf, Yf = p(glamf, gphif)
     Xfe, Yfe = p(glamfe, gphife)
 
-    # Filter points to the SalishSea domain before interpolation
-    idx = (x >= np.min(Xfe)) & (x <= np.max(Xfe)) & (y >= np.min(Yfe)) & (y <= np.max(Yfe))
-    x, y, z = x[idx], y[idx], z[idx]
-    poly0 = path.Path(makebox(Xfe, Yfe, 0, NX, 0, NY), closed=True)
-    idx = poly0.contains_points(np.column_stack((x, y)))
-    x, y, z = x[idx], y[idx], z[idx]
-
-    # Construct new bathy using interpolation
-    points = (x,y)
-    xi = (Xt.flatten(), Yt.flatten())
-    chsnearest = np.reshape(interpolate.griddata(points, z, xi, method='nearest'), Xt.shape)
-    chslinear = np.reshape(interpolate.griddata(points, z, xi, method='linear'), Xt.shape)
-
     # Get the bin indices, apply bin methods
     boxi, boxj = getboxij(Xfe,Yfe,x,y,cache=chsfile+".boxij.npz",searchmore=True)
     chsmin,chsmax,chsmean,chsmedian,chscount = binstobathy(boxi,boxj,x,y,z,NX,NY)
@@ -163,7 +150,6 @@ def prepare_chs(chsfile,glamt,gphit,glamf,gphif,glamfe,gphife):
 #no hit report: 236/13108913=0.0018003018251780297%
 #points not in domain: 53464                    
                     
-             
              
 def prepare_chs2(chs2path,glamt,gphit,glamf,gphif,glamfe,gphife):
     cache=chs2path+"results.npz"
