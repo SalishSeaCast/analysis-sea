@@ -51,3 +51,14 @@ with xr.open_dataset(cache) as ds:
     chs2count = ds['chs2count'].values
     chs2nearest = ds['chs2nearest'].values
     chs2linear = ds['chs2linear'].values
+
+conedfile = '../../../grid/Puget_Sound_CoNED_Topobathy_DEM_1m.tif'
+cache = bprep.prepare_coned(conedfile, glamt, gphit, glamf, gphif, glamfe, gphife)
+with xr.open_dataset(cache) as ds:
+    conedmin = ds['conedmin'].values
+    conedmax = ds['conedmax'].values
+    conedmean = ds['conedmean'].values
+    conedmedian = ds['conedmedian'].values
+    conedcount = ds['conedcount'].values
+    conednearest = ds['conednearest'].values
+    conedlinear = ds['conedlinear'].values

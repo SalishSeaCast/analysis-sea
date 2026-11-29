@@ -5,6 +5,8 @@ from bathy_readers import *
 from matplotlib import path
 import numpy as np
 from pyproj import Proj
+import rasterio
+from rasterio.windows import Window
 from scipy import interpolate
 import sys
 import xarray as xr
@@ -159,6 +161,7 @@ def prepare_chs(chsfile,glamt,gphit,glamf,gphif,glamfe,gphife):
 def prepare_chs2(chs2path,glamt,gphit,glamf,gphif,glamfe,gphife):
     cache_nc = chs2path + "results.nc"
     if os.path.exists(cache_nc):
+        print ('got ch2 results file')
         return cache_nc
     cache_npz = chs2path + "results.npz"
     if os.path.exists(cache_npz):
@@ -253,6 +256,177 @@ def prepare_bc3(bc3file,glamt,gphit,glamf,gphif,glamfe,gphife):
     np.savez(cache, bc3min=bc3min, bc3max=bc3max, bc3mean=bc3mean, bc3median=bc3median,
                     bc3count=bc3count, bc3nearest=bc3nearest, bc3linear=bc3linear)
     return cache
+
+
+def _sample_coned_point(
+    z: np.ndarray,
+    valid: np.ndarray,
+    win_transform: rasterio.Affine,
+    xt: float,
+    yt: float,
+) -> tuple[float, float]:
+    """Sample nearest and bilinear-interpolated depth at (xt, yt) from a raster window."""
+    col_f, row_f = ~win_transform * (xt, yt)
+    cf = col_f - 0.5
+    rf = row_f - 0.5
+    nrows, ncols = z.shape
+
+    nearest = np.nan
+    r_near = int(np.rint(rf))
+    c_near = int(np.rint(cf))
+    if 0 <= r_near < nrows and 0 <= c_near < ncols and valid[r_near, c_near]:
+        nearest = float(z[r_near, c_near])
+
+    linear = np.nan
+    r0 = int(np.floor(rf))
+    c0 = int(np.floor(cf))
+    r1, c1 = r0 + 1, c0 + 1
+    if 0 <= r0 and r1 < nrows and 0 <= c0 and c1 < ncols:
+        if valid[r0, c0] and valid[r0, c1] and valid[r1, c0] and valid[r1, c1]:
+            dr = rf - r0
+            dc = cf - c0
+            linear = float(
+                z[r0, c0] * (1.0 - dr) * (1.0 - dc)
+                + z[r0, c1] * (1.0 - dr) * dc
+                + z[r1, c0] * dr * (1.0 - dc)
+                + z[r1, c1] * dr * dc
+            )
+
+    return nearest, linear
+
+
+def prepare_coned(
+    conedfile: str,
+    glamt: xr.DataArray,
+    gphit: xr.DataArray,
+    glamf: xr.DataArray,
+    gphif: xr.DataArray,
+    glamfe: np.ndarray,
+    gphife: np.ndarray,
+    block_size: int = 10,
+) -> str:
+    """Re-grid Puget Sound CoNED 1m GeoTIFF bathymetry onto the SalishSeaCast grid."""
+    cache_nc = conedfile + ".results.nc"
+    if os.path.exists(cache_nc):
+        print("got CoNED results file")
+        return cache_nc
+
+    NY, NX = glamt.shape[0], glamt.shape[1]
+    conedmin = np.zeros((NY, NX), dtype=np.float64)
+    conedmax = np.zeros((NY, NX), dtype=np.float64)
+    conedmean = np.zeros((NY, NX), dtype=np.float64)
+    conedmedian = np.zeros((NY, NX), dtype=np.float64)
+    conedcount = np.zeros((NY, NX), dtype=np.int32)
+    conednearest = np.full((NY, NX), np.nan, dtype=np.float64)
+    conedlinear = np.full((NY, NX), np.nan, dtype=np.float64)
+
+    with rasterio.open(conedfile) as src:
+        # CoNED uses UTM Zone 10N (NAD83 2011), same UTM Zone 10 projection as CHS
+        p = Proj(src.crs) if src.crs is not None else Proj("+proj=utm +zone=10 +north")
+        Xt, Yt = p(glamt.values, gphit.values)
+        Xfe, Yfe = p(glamfe, gphife)
+        nodata = src.nodata
+
+        for j0 in range(0, NY, block_size):
+            j1 = min(NY, j0 + block_size)
+            for i0 in range(0, NX, block_size):
+                i1 = min(NX, i0 + block_size)
+
+                bx_min = float(np.min(Xfe[j0 : j1 + 1, i0 : i1 + 1]))
+                bx_max = float(np.max(Xfe[j0 : j1 + 1, i0 : i1 + 1]))
+                by_min = float(np.min(Yfe[j0 : j1 + 1, i0 : i1 + 1]))
+                by_max = float(np.max(Yfe[j0 : j1 + 1, i0 : i1 + 1]))
+
+                ix_min = max(bx_min, src.bounds.left)
+                ix_max = min(bx_max, src.bounds.right)
+                iy_min = max(by_min, src.bounds.bottom)
+                iy_max = min(by_max, src.bounds.top)
+                if ix_min >= ix_max or iy_min >= iy_max:
+                    continue
+
+                win = rasterio.windows.from_bounds(
+                    ix_min, iy_min, ix_max, iy_max, transform=src.transform
+                )
+                col_off = max(0, int(np.floor(win.col_off)) - 1)
+                row_off = max(0, int(np.floor(win.row_off)) - 1)
+                col_end = min(src.width, int(np.ceil(win.col_off + win.width)) + 1)
+                row_end = min(src.height, int(np.ceil(win.row_off + win.height)) + 1)
+                ncols = col_end - col_off
+                nrows = row_end - row_off
+                if ncols <= 0 or nrows <= 0:
+                    continue
+
+                read_win = Window(col_off, row_off, ncols, nrows)
+                win_transform = src.window_transform(read_win)
+                data = src.read(1, window=read_win).astype(np.float32)
+
+                valid = np.isfinite(data) & (data > -1e30)
+                if nodata is not None:
+                    valid &= data != nodata
+                if not np.any(valid):
+                    continue
+
+                # CoNED stores elevation (positive up); convert to depth (positive down)
+                z_grid = -data.astype(np.float64)
+
+                vr, vc = np.nonzero(valid)
+                X, Y = win_transform * (vc + 0.5, vr + 0.5)
+                X = np.asarray(X, dtype=np.float64)
+                Y = np.asarray(Y, dtype=np.float64)
+                z_valid = z_grid[vr, vc]
+
+                for j in range(j0, j1):
+                    for i in range(i0, i1):
+                        conednearest[j, i], conedlinear[j, i] = _sample_coned_point(
+                            z_grid, valid, win_transform, Xt[j, i], Yt[j, i]
+                        )
+
+                        cx_min = float(np.min(Xfe[j : j + 2, i : i + 2]))
+                        cx_max = float(np.max(Xfe[j : j + 2, i : i + 2]))
+                        cy_min = float(np.min(Yfe[j : j + 2, i : i + 2]))
+                        cy_max = float(np.max(Yfe[j : j + 2, i : i + 2]))
+                        in_box = (
+                            (X >= cx_min)
+                            & (X <= cx_max)
+                            & (Y >= cy_min)
+                            & (Y <= cy_max)
+                        )
+                        if not np.any(in_box):
+                            continue
+
+                        pts = np.column_stack((X[in_box], Y[in_box]))
+                        poly = path.Path(
+                            makebox(Xfe, Yfe, i, i + 1, j, j + 1), closed=True
+                        )
+                        inside = poly.contains_points(pts)
+                        if not np.any(inside):
+                            continue
+
+                        d1 = z_valid[in_box][inside]
+                        nnz = np.count_nonzero(d1)
+                        nz = len(d1) - nnz
+                        if nnz > nz:
+                            d = d1[np.nonzero(d1)]
+                            conedmin[j, i] = np.min(d)
+                            conedmax[j, i] = np.max(d)
+                            conedmean[j, i] = np.mean(d)
+                            conedmedian[j, i] = np.median(d)
+                            conedcount[j, i] = nnz
+
+    return _save_results_nc(
+        cache_nc,
+        {
+            "conedmin": conedmin,
+            "conedmax": conedmax,
+            "conedmean": conedmean,
+            "conedmedian": conedmedian,
+            "conedcount": conedcount,
+            "conednearest": conednearest,
+            "conedlinear": conedlinear,
+        },
+        conedfile,
+        "Puget Sound CoNED 1m topobathymetric DEM re-gridded onto the SalishSeaCast grid.",
+    )
 #10309989 points in 1063.4851875305176 s
 #hit0 report: 8509929/10309989=82.54062152733626%
 #hit1 report: 1790466/10309989=17.366323087250628%
