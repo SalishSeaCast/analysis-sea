@@ -54,10 +54,19 @@ def _save_results_nc(
 
 
 def prepare_cascadia(cascadiafile,glamt,gphit,glamf,gphif,glamfe,gphife):
-    cache=cascadiafile+".results.npz"
-    if os.path.exists(cache):
+    cache_nc = cascadiafile + ".results.nc"
+    if os.path.exists(cache_nc):
         print ('Got Cascadia File')
-        return cache
+        return cache_nc
+    cache_npz = cascadiafile + ".results.npz"
+    if os.path.exists(cache_npz):
+        with np.load(cache_npz) as data:
+            return _save_results_nc(
+                cache_nc,
+                dict(data),
+                cascadiafile,
+                "Cascadia bathymetry re-gridded onto the SalishSeaCast grid.",
+            )
     # Work with Cascadia data
     x,y,z,p = getcascadia(cascadiafile)
 
@@ -96,9 +105,21 @@ def prepare_cascadia(cascadiafile,glamt,gphit,glamf,gphif,glamfe,gphife):
     boxi, boxj = getboxij(Xfe,Yfe,X,Y,cache=cascadiafile+".boxij.npz",searchmore=False)
     casmin,casmax,casmean,casmedian,cascount = binstobathy(boxi,boxj,X,Y,z,NX,NY)
 
-    np.savez(cache, casmin=casmin, casmax=casmax, casmean=casmean, casmedian=casmedian,
-                    cascount=cascount, casnearest=casnearest, caslinear=caslinear, casnearestjp=casnearestjp)
-    return cache
+    return _save_results_nc(
+        cache_nc,
+        {
+            "casmin": casmin,
+            "casmax": casmax,
+            "casmean": casmean,
+            "casmedian": casmedian,
+            "cascount": cascount,
+            "casnearest": casnearest,
+            "caslinear": caslinear,
+            "casnearestjp": casnearestjp,
+        },
+        cascadiafile,
+        "Cascadia bathymetry re-gridded onto the SalishSeaCast grid.",
+    )
 #1239279 points in 407.3525502681732 s
 #hit0 report: 466518/1239279=37.644307698266495%
 #hit1 report: 768443/1239279=62.00726390102632%
@@ -220,9 +241,18 @@ def prepare_chs2(chs2path,glamt,gphit,glamf,gphif,glamfe,gphife):
 #points not in domain: 171768
              
 def prepare_bc3(bc3file,glamt,gphit,glamf,gphif,glamfe,gphife):
-    cache=bc3file+".results.npz"
-    if os.path.exists(cache):
-        return cache
+    cache_nc = bc3file + ".results.nc"
+    if os.path.exists(cache_nc):
+        return cache_nc
+    cache_npz = bc3file + ".results.npz"
+    if os.path.exists(cache_npz):
+        with np.load(cache_npz) as data:
+            return _save_results_nc(
+                cache_nc,
+                dict(data),
+                bc3file,
+                "British Columbia 3-arcsec bathymetry re-gridded onto the SalishSeaCast grid.",
+            )
     # Work with BC3 data
     x,y,z,p = getbc3(bc3file)
 
@@ -253,9 +283,20 @@ def prepare_bc3(bc3file,glamt,gphit,glamf,gphif,glamfe,gphife):
     boxi, boxj = getboxij(glamfe,gphife,X,Y,cache=bc3file+".boxij.npz",searchmore=False)   # takes 15-20 mins
     bc3min,bc3max,bc3mean,bc3median,bc3count = binstobathy(boxi,boxj,X,Y,z,NX,NY)
 
-    np.savez(cache, bc3min=bc3min, bc3max=bc3max, bc3mean=bc3mean, bc3median=bc3median,
-                    bc3count=bc3count, bc3nearest=bc3nearest, bc3linear=bc3linear)
-    return cache
+    return _save_results_nc(
+        cache_nc,
+        {
+            "bc3min": bc3min,
+            "bc3max": bc3max,
+            "bc3mean": bc3mean,
+            "bc3median": bc3median,
+            "bc3count": bc3count,
+            "bc3nearest": bc3nearest,
+            "bc3linear": bc3linear,
+        },
+        bc3file,
+        "British Columbia 3-arcsec bathymetry re-gridded onto the SalishSeaCast grid.",
+    )
 
 
 def _sample_coned_point(
@@ -303,7 +344,7 @@ def prepare_coned(
     gphif: xr.DataArray,
     glamfe: np.ndarray,
     gphife: np.ndarray,
-    block_size: int = 10,
+    block_size: int = 20,
 ) -> str:
     """Re-grid Puget Sound CoNED 1m GeoTIFF bathymetry onto the SalishSeaCast grid."""
     cache_nc = conedfile + ".results.nc"

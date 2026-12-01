@@ -20,15 +20,15 @@ ncstr = mfile['ncst']
 
 cascadiafile = '../../../grid/cascadia.bil'
 cache = bprep.prepare_cascadia(cascadiafile, glamt, gphit, glamf, gphif, glamfe, gphife)
-with np.load(cache) as data:
-    casmin = data['casmin']
-    casmax = data['casmax']
-    casmean = data['casmean']
-    casmedian = data['casmedian']
-    cascount = data['cascount']
-    casnearest = data['casnearest']
-    caslinear = data['caslinear']
-    casnearestjp = data['casnearestjp']
+with xr.open_dataset(cache) as ds:
+    casmin = ds['casmin'].values
+    casmax = ds['casmax'].values
+    casmean = ds['casmean'].values
+    casmedian = ds['casmedian'].values
+    cascount = ds['cascount'].values
+    casnearest = ds['casnearest'].values
+    caslinear = ds['caslinear'].values
+    casnearestjp = ds['casnearestjp'].values
 
 chsfile = '../../../grid/Salish Sea 25m Grid.txt'
 cache = bprep.prepare_chs(chsfile,glamt,gphit,glamf,gphif,glamfe,gphife)
@@ -62,3 +62,14 @@ with xr.open_dataset(cache) as ds:
     conedcount = ds['conedcount'].values
     conednearest = ds['conednearest'].values
     conedlinear = ds['conedlinear'].values
+
+bc3file = '../../../grid/british_columbia_3sec.asc'
+cache = bprep.prepare_bc3(bc3file, glamt, gphit, glamf, gphif, glamfe, gphife)
+with xr.open_dataset(cache) as ds:
+    bc3min = ds['bc3min'].values
+    bc3max = ds['bc3max'].values
+    bc3mean = ds['bc3mean'].values
+    bc3median = ds['bc3median'].values
+    bc3count = ds['bc3count'].values
+    bc3nearest = ds['bc3nearest'].values
+    bc3linear = ds['bc3linear'].values
