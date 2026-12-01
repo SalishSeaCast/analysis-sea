@@ -275,7 +275,7 @@ def prepare_bc3(bc3file,glamt,gphit,glamf,gphif,glamfe,gphife):
 
     # Construct new bathy using interpolation
     points = (X,Y)
-    xi = (glamt.flatten(), gphit.flatten())
+    xi = (glamt.values.flatten(), gphit.values.flatten())
     bc3nearest = np.reshape(interpolate.griddata(points, z, xi, method='nearest'), glamt.shape)
     bc3linear = np.reshape(interpolate.griddata(points, z, xi, method='linear'), glamt.shape)
 
