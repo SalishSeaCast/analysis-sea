@@ -204,24 +204,33 @@ def binstobathy(boxi,boxj,x,y,z,NX,NY):
 
     
     
-def bathyblend(a,b,c,wa,wb,wc):
-    # weighted blend of three bathy fields
-    def addw(s,w,x,xw):
-        if x>0:
-            s += xw*x
-            w += xw
-        return s,w
-    NY,NX = a.shape
-    out = np.zeros(a.shape)
-    for j in range(NY):
-        for i in range(NX):
-            s,w = 0,0
-            s,w = addw(s,w,a[j,i],wa)
-            s,w = addw(s,w,b[j,i],wb)
-            s,w = addw(s,w,c[j,i],wc)
-            if w>0:
-                out[j,i] = s/w
-    return out                
+def bathyblend(*args: np.ndarray | float) -> np.ndarray:
+    """Compute a weighted blend of N bathymetry fields where values > 0.
+
+    Accepts ``(field_1, ..., field_N, weight_1, ..., weight_N)``.
+    """
+    if len(args) == 0 or len(args) % 2 != 0:
+        raise ValueError(
+            "bathyblend requires an even number of arguments: "
+            "(field_1, ..., field_N, weight_1, ..., weight_N)"
+        )
+    n = len(args) // 2
+    fields = args[:n]
+    weights = args[n:]
+
+    shape = np.asarray(fields[0]).shape
+    s = np.zeros(shape, dtype=np.float64)
+    w = np.zeros(shape, dtype=np.float64)
+    for field, weight in zip(fields, weights):
+        arr = np.asarray(field, dtype=np.float64)
+        mask = arr > 0
+        s[mask] += weight * arr[mask]
+        w[mask] += weight
+
+    out = np.zeros(shape, dtype=np.float64)
+    valid = w > 0
+    out[valid] = s[valid] / w[valid]
+    return out
     
 
 def lakefill(bathy):
