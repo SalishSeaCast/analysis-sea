@@ -1,3 +1,4 @@
+import argparse
 from datetime import datetime, timezone
 
 import numpy as np
@@ -92,10 +93,20 @@ for i in range(imin, imax):
                     factor = 0.8* np.exp(-((chs2max[i, j] - md0[i, j])/10. - 1.))
                     md0[i, j] = factor * chs2max[i, j] + (1-factor) * chs2mean[i, j]
 
+parser = argparse.ArgumentParser(description="Generate SalishSeaCast 2027 bathymetry.")
+parser.add_argument(
+    "isobath_of_coast",
+    nargs="?",
+    type=float,
+    default=2.0,
+    help="Coastline isobath threshold in metres (default: 2.0)",
+)
+args = parser.parse_args()
+
 # Clip depth of water points to [4,428]
-isobath_of_coast = 2.0
+isobath_of_coast: float = args.isobath_of_coast
 md1 = np.copy(md0)
-md1[(md1 >= isobath_of_coast) & (md1 < 4)] = 4
+md1[(md1 > isobath_of_coast) & (md1 < 4)] = 4
 md1[(md1 > 0) & (md1 < isobath_of_coast)] = 0
 md1[md1 > 428] = 428
 
