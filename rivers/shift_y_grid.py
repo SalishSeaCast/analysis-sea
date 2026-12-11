@@ -185,8 +185,9 @@ def process_file(
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = output_path.with_name(f".{output_path.name}.tmp")
+    unlimited_dims = ("time_counter",) if "time_counter" in ds_shifted.sizes else None
     try:
-        ds_shifted.to_netcdf(tmp_path)
+        ds_shifted.to_netcdf(tmp_path, unlimited_dims=unlimited_dims)
         tmp_path.replace(output_path)
     except Exception:
         if tmp_path.exists():
