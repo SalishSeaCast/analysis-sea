@@ -240,8 +240,8 @@ def lakefill(bathy):
     # doesn't reach are lakes and we fill them.
     idxland = bathy == 0           # Record initial land points
     ocean = np.zeros(bathy.shape)   
-    ocean[0,:] = 1                 # Put tracer on southern boundary, except for
-    ocean[idxland]=0               # land points, meaning southern open bdy
+    ocean[:, 0] = 1                 # Put tracer on western boundary, except for
+    ocean[idxland]=0               # land points, meaning western open bdy
 
     flag, it = True, 0
     stencil = np.array([[0,1,0],[1,0,1],[0,1,0]])  # diffusion schedule
